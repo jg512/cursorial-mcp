@@ -1,5 +1,7 @@
 # cursorial
 
+[![tests](https://github.com/jg512/cursorial-mcp/actions/workflows/tests.yml/badge.svg)](https://github.com/jg512/cursorial-mcp/actions/workflows/tests.yml)
+
 **A mouse, wheel and keyboard that move like a person's, for demo videos of your own app.**
 
 *Cursorial* is a real word. It describes animals that are built for running. This one is built for running a cursor.
