@@ -1,0 +1,16 @@
+PASS  2 boun gap duration: 0.021  <= 0.056 (floor 0.037)
+PASS  2 boun median duration: +3%  within 15%
+PASS  2 boun gap pause before click: 0.061  <= 0.100 (floor 0.109)
+PASS  2 boun median pause before click: -1%  within 25%
+PASS  2 boun gap hold: 0.099  <= 0.100 (floor 0.104)
+PASS  2 boun median hold: -4%  within 15%
+PASS  2 boun gap start delay: 0.031  <= 0.055 (floor 0.037)
+PASS  2 boun median start delay: -21%  within 25%
+PASS  4 boun motion mean gap: 0.033  <= 0.055
+PASS  4 boun motion worst gap: 0.048  <= 0.15
+PASS  4 boun motion AUC (optional): 0.709  <= 0.72
+PASS  3 boun personal share dwell: 0.11 vs real 0.13  0.6-1.4x
+PASS  3 boun personal share hold: 0.27 vs real 0.24  0.6-1.4x
+PASS  3 boun personal share delay: 0.06 vs real 0.05  0.6-1.4x
+
+14 of 14 passed. Failed: none

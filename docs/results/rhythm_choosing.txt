@@ -1,0 +1,11 @@
+typing: 99 people, 69 for training with 337457 keys; wheel: 44 people, 30 for training with 30305 notches
+single notches behind the page curve: 3041
+PASS  typing interval: gap 0.052 <= 0.081 (people among themselves 0.054, steady 0.295); median 171 vs real 175 (-2%)
+FAIL  typing hold: gap 0.127 <= 0.112 (people among themselves 0.075, steady 0.315); median 91 vs real 101 (-10%)
+PASS  typing: 3.4x closer to people than a steady rhythm
+PASS  typing overlap: gap 0.066 <= 0.083; next key down before this one is up: 18% vs real 21%
+PASS  scrolling time between notches: gap 0.066 <= 0.119 (people among themselves 0.080, steady 0.280); median 46 vs real 50 (-8%)
+PASS  scrolling notches per flick: gap 0.098 <= 0.120 (people among themselves 0.080, steady 0.370); median 2 vs real 2 (+0%)
+PASS  scrolling pause between flicks: gap 0.026 <= 0.068 (people among themselves 0.046, steady 0.293); median 534 vs real 522 (+2%)
+PASS  scrolling: 5.0x closer to people than a steady rhythm
+something failed

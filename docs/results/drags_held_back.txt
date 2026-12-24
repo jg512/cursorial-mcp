@@ -1,0 +1,24 @@
+PASS  double gap gap: 0.075  <= 0.150 (people among themselves 0.155)
+PASS  double median gap: 83 vs 82 ms, +2%  within 15%
+PASS  double gap hold2: 0.079  <= 0.150 (people among themselves 0.242)
+PASS  double median hold2: 98 vs 98 ms, +0%  within 15%
+FAIL  drag gap lag: 6.439  <= 0.150 (people among themselves 0.123)
+FAIL  drag median lag: 57 vs 0 ms, +inf%  within 20%
+PASS  drag gap T: 0.034  <= 0.150 (people among themselves 0.112)
+PASS  drag median T: 578 vs 585 ms, -1%  within 20%
+FAIL  drag gap settle: 12.99  <= 0.150 (people among themselves 0.125)
+FAIL  drag median settle: 150 vs 0 ms, +inf%  within 20%
+PASS  C shipped gap range ms: 40-360  40-500
+PASS  C movement between clicks px: 0.0  <= 3
+PASS  C unpressed frames between two rings at 60 fps: 2  >= 1
+PASS  D biggest share of one person: 0.106  <= 0.15
+PASS  D training people with 100+ drags: 14  >= 8
+PASS  D drag motion mean gap: 0.074  <= 0.150
+PASS  D button not held throughout: 0  0 of 600
+PASS  D start or end outside its target: 0  0 of 600
+PASS  D largest step vs real p99.9: 0.86  <= 1.25x
+PASS  D longest path vs straight line: 1.49  <= 2
+PASS  D stall >= 200 ms: 0.0%  <= 1%
+PASS  D drag time <= 2 s: 100.0%  >= 97%
+
+18 of 22 passed. Failed: ['drag gap lag', 'drag median lag', 'drag gap settle', 'drag median settle']

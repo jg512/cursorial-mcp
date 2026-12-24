@@ -1,0 +1,16 @@
+# cursorial
+
+> MCP server, command line and Python library that moves a mouse, wheel and keyboard like a person, to record demo videos of the user's own web app on localhost. Learned from public recordings, runs on numpy.
+
+Install: `uv tool install git+https://github.com/jg512/cursorial-mcp`. Start the MCP server (stdio): `cursorial serve`.
+Tools: list_elements, play_demo, render_cursor, generate_motion.
+
+## Docs
+
+- [For agents](docs/agents.md): setup for each client, tools, steps, what to rely on
+- [Skill](skills/cursorial/SKILL.md): how to plan and record a good demo
+- [Using it](docs/using-it.md): command line and Python
+- [How it works](docs/how-it-works.md): the models and the live checks
+- [Results](docs/results.md): measured against held-back people, including failures
+- [Limits](docs/limits.md): what it cannot do
+- [Datasets and training](docs/datasets.md): sources, licences, commands

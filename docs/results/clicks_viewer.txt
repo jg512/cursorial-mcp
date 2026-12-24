@@ -1,0 +1,13 @@
+PASS  3 preset order T: [1025, 841, 684]  calm >= normal >= fast
+PASS  3 preset order dwell: [121, 93, 69]  calm >= normal >= fast
+PASS  3 preset order hold: [120, 109, 98]  calm >= normal >= fast
+PASS  3 preset order delay: [393, 362, 312]  calm >= normal >= fast
+PASS  5 30fps largest step vs real p99.9: 0.94  <= 1.25x
+PASS  5 30fps path/straight > 2: 3.0% vs real 6.3%, max 2.69  real + 2 pts, max 3
+PASS  5 30fps backtracking: 17.3% vs real 19.4%  real + 2 pts
+PASS  5 60fps largest step vs real p99.9: 0.88  <= 1.25x
+PASS  5 60fps path/straight > 2: 3.6% vs real 6.3%, max 2.70  real + 2 pts, max 3
+PASS  5 60fps backtracking: 17.6% vs real 19.4%  real + 2 pts
+PASS  5 path ratio size 6 vs 40: 1.175 vs 1.174  differ <= 0.05
+
+11 of 11 passed. Failed: none

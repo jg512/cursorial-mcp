@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+title: cursorial
+message: If you use this software or its model, please cite it and the datasets named in NOTICE.
+type: software
+authors:
+  - alias: jg512
+repository-code: https://github.com/jg512/cursorial-mcp
+license: MIT
+version: 1.0.0
+date-released: 2026-12-24
