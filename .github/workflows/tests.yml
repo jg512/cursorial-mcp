@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ["rhythm motion", "safety mcp video", "play", "scroll_and_type", "moving_pages"]
+        part: ["rhythm motion", "safety mcp video", "play", "forms", "scroll_and_type", "moving_pages"]
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6

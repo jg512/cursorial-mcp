@@ -22,7 +22,9 @@ During a wait the cursor rests, as a real hand does. To point at something while
 Good pacing: `"wait": 0.5` to `1.0` before a step that needs reading, `wait_for` after anything that loads, `style: "calm"` for
 tutorials. If one movement looks odd, change `seed`.
 
-GIF from a video: `ffmpeg -i demo.mp4 -vf "fps=20,scale=800:-1,split[a][b];[a]palettegen[p];[b][p]paletteuse" demo.gif`
+For a GIF, let `record` end in `.gif`. For a small video or GIF use `size: "960x540"`, so that text stays readable.
 
-Limits: only localhost, only up and down scrolling of the page, no overwriting of files. It is a presentation tool. Do not use it to get past
+Dropdowns: `{"selector": "#size", "select": "Poster"}`. Rename: `{"selector": "#name", "clear": true, "type": "New name"}`. Close a dialog: `{"keys": "Escape"}`.
+
+Limits: only localhost, only up and down scrolling, no overwriting of files. It is a presentation tool. Do not use it to get past
 bot checks, and do not feed its numbers into tools that act on other people's websites.

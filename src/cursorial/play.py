@@ -1,5 +1,6 @@
 """Play a demo live in YOUR OWN app on this computer. Other sites are refused by design."""
 import base64
+import difflib
 import re
 import shutil
 import tempfile
@@ -14,7 +15,7 @@ from playwright.sync_api import TimeoutError as PageTimeout
 from playwright.sync_api import sync_playwright
 
 from .core import REF_SIZE, Mouse
-from .render import act, overlay, probe, track
+from .render import act, overlay, probe, to_gif, track
 from .rhythm import notch_curve
 
 CURSOR_JS = """
@@ -40,7 +41,7 @@ addEventListener('DOMContentLoaded', () => {
 
 # Chrome itself cannot resolve or reach any other host. This also covers redirects, frames and popups.
 # Side effect: fonts or scripts your app loads from a CDN do not load either.
-CHROME_ARGS = ["--disable-smooth-scrolling", "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE *.localhost , EXCLUDE 127.0.0.1 , EXCLUDE ::1 , EXCLUDE [::1]"]
+CHROME_ARGS = ["--disable-smooth-scrolling", "--lang=en-US", "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE *.localhost , EXCLUDE 127.0.0.1 , EXCLUDE ::1 , EXCLUDE [::1]"]
 
 
 def is_local(url):
@@ -72,13 +73,22 @@ def _check(page):
 NOTCH_PX = 100     # how far one notch of a wheel moves a page in Chrome on Windows
 FPS = 60           # of a recording
 PAGE_LAG_MS = 33   # measured: a picture shows the mouse position from two screen refreshes earlier
-STEP = """each step needs one of: "selector" or "x" and "y" (click there), "scroll_to" (selector), "scroll" (pixels, negative is up), "wait_for" (selector), "type" (text).
-A click step can add "double": true, "hover": true or "drag_to": {"selector": ...} / {"x":, "y":} / {"value":} (sliders)"""
+STEP = """each step needs one of: "selector" or "x" and "y" (click there), "scroll_to" (selector), "scroll" (pixels, negative is up), "wait_for" (selector), "type" (text), "keys" ("Escape", "Control+A" or a list).
+A click step can add "double": true, "hover": true, "select": "Option" (dropdowns) or "drag_to": {"selector": ...} / {"x":, "y":} / {"value":} (sliders).
+"clear": true together with "type" replaces the old text"""
+KNOWN = {"selector", "x", "y", "size", "double", "hover", "select", "drag_to", "scroll_to", "scroll", "wait_for", "timeout", "type", "clear", "keys", "wait"}
 
 
 def _check_step(s):
-    ok = isinstance(s, dict) and ("selector" in s or {"x", "y"} <= set(s) or any(k in s for k in ("wait_for", "type", "scroll", "scroll_to")))
-    ok = ok and sum(bool(s.get(k)) for k in ("double", "hover", "drag_to")) <= 1
+    if isinstance(s, dict):
+        to = s.get("drag_to") if isinstance(s.get("drag_to"), dict) else {}
+        for d, known in ((s, KNOWN), (to, {"selector", "x", "y", "size", "value"})):
+            for k in d:
+                if k not in known:
+                    near = difflib.get_close_matches(str(k), known, 1)
+                    raise ValueError(f"unknown key {k!r} in {s}" + (f"; did you mean {near[0]!r}?" if near else f"; known keys: {', '.join(sorted(known))}"))
+    ok = isinstance(s, dict) and ("selector" in s or {"x", "y"} <= set(s) or any(k in s for k in ("wait_for", "type", "scroll", "scroll_to", "keys")))
+    ok = ok and sum(bool(s.get(k)) for k in ("double", "hover", "drag_to", "select")) <= 1
     to = s.get("drag_to") if ok else None
     if to is not None:
         ok = isinstance(to, dict) and ("selector" in to or {"x", "y"} <= set(to) or ("value" in to and "selector" in s))
@@ -87,6 +97,10 @@ def _check_step(s):
         ok = ok and ("x" in d) == ("y" in d) and all(num(d[k]) for k in ("x", "y", "value") if k in d)
     if ok and "scroll" in s:
         ok = num(s["scroll"]) and s["scroll"] != 0
+    if ok and "keys" in s:
+        keys = s["keys"] if isinstance(s["keys"], list) else [s["keys"]]
+        ok = bool(keys) and all(isinstance(k, str) and k for k in keys)
+    ok = ok and ("clear" not in s or "type" in s) and ("select" not in s or ("selector" in s and isinstance(s["select"], (str, int))))
     if not ok:
         raise ValueError(f"{STEP}; got {s}")
     if not num(s.get("wait") or 0) or (s.get("wait") or 0) < 0:
@@ -170,12 +184,47 @@ def _wait_for(page, sel, seconds):
         raise ValueError(f"{sel} did not appear within {seconds} s") from None
 
 
-SCROLL_JS = """dy => {                 // where the page is, how far it can go, and whether a wheel at this point would move it
-  const r = document.scrollingElement, [x, y] = window.__cursorialAt || [innerWidth / 2, innerHeight / 2];
-  let e = document.elementFromPoint(x, y), own = !!e && e.tagName !== 'IFRAME';
-  for (; e && e !== r && e !== document.body; e = e.parentElement)
-    if (/auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight) own = false;
-  return {y: r.scrollTop, max: r.scrollHeight - innerHeight, wheel: own}; }"""
+INNER_JS = """e => {           // the nearest box around it that scrolls by itself, not counting the page
+  const up = x => x.parentElement || (x.getRootNode() instanceof ShadowRoot ? x.getRootNode().host : null);
+  for (let p = up(e); p && p !== document.scrollingElement && p !== document.body; p = up(p))
+    if (/auto|scroll/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 1) return p;
+  return null; }"""
+# where the page (or this box) is, how far it can go, and whether a wheel at this point would move it
+SCROLL_JS = """([box, x, y]) => {
+  const root = document.scrollingElement, r = box || root, up = x => x.parentElement || (x.getRootNode() instanceof ShadowRoot ? x.getRootNode().host : null);
+  let e = document.elementFromPoint(x, y), h;
+  while (e && e.shadowRoot && (h = e.shadowRoot.elementFromPoint(x, y)) && h !== e) e = h;
+  const frame = !e || e.tagName === 'IFRAME';
+  while (e && e !== root && e !== document.body && !(/auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1)) e = up(e);
+  if (!e || e === document.body) e = root;
+  return {y: r.scrollTop, max: r.scrollHeight - (box ? box.clientHeight : innerHeight), wheel: !frame && e === r}; }"""
+
+# Chrome draws the list of a dropdown outside the page, where no recording can see it. So the page gets a stand-in for a moment.
+SELECT_JS = """(e, want) => {
+  if (!(e instanceof HTMLSelectElement)) return {error: 'is not a dropdown (<select>)'};
+  if (e.multiple || e.size > 1) return {error: 'shows several options at once, which "select" cannot do'};
+  const all = [...e.options], text = o => (o.label || o.text).trim();
+  const i = all.indexOf(all.find(o => text(o) === String(want)) || all.find(o => o.value === String(want)));
+  if (i < 0) return {error: `has no option ${JSON.stringify(want)}, only: ${all.map(text).join(', ')}`};
+  if (all[i].disabled || e.disabled) return {error: `does not allow ${JSON.stringify(want)}`};
+  e.addEventListener('mousedown', v => {
+    v.preventDefault(); e.focus();
+    const c = getComputedStyle(e), r = e.getBoundingClientRect(), host = document.createElement('div'), row = Math.max(26, Math.round(parseFloat(c.fontSize) * 1.9));
+    const h = Math.min(all.length * row + 10, 320), below = r.bottom + 4 + h <= innerHeight || r.top < h;
+    host.id = 'cursorial-list'; host.popover = 'manual';
+    host.style.cssText = `all:initial;position:fixed;inset:auto;margin:0;padding:0;border:0;z-index:2147483646;left:${r.left}px;top:${below ? r.bottom + 4 : r.top - 4 - h}px`;
+    const box = document.createElement('div'), dark = c.colorScheme.includes('dark') && !c.colorScheme.includes('light');
+    box.style.cssText = `box-sizing:border-box;min-width:${r.width}px;max-height:${h}px;overflow-y:auto;padding:4px;border-radius:8px;border:1px solid ${dark ? '#555' : '#c4c4c4'};
+      background:${dark ? '#2b2b2b' : '#fff'};color:${dark ? '#eee' : '#1c1c1c'};box-shadow:0 6px 22px #0003;font:${c.fontSize} ${c.fontFamily}`;
+    all.forEach((o, k) => { const d = document.createElement('div'); d.textContent = text(o); d.dataset.i = k;
+      d.style.cssText = `box-sizing:border-box;height:${row}px;line-height:${row}px;padding:0 12px;border-radius:5px;white-space:nowrap;cursor:default;` + (o.disabled ? 'opacity:.45' : k === e.selectedIndex ? 'font-weight:600' : '');
+      d.onmouseenter = () => { d.style.background = dark ? '#3f5f8a' : '#dbe8fb'; }; d.onmouseleave = () => { d.style.background = ''; };
+      box.append(d); });
+    host.attachShadow({mode: 'open'}).append(box);
+    for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) host.addEventListener(t, q => { q.stopPropagation(); q.preventDefault(); });
+    e.parentElement.append(host); host.showPopover?.();
+  }, {capture: true, once: true});
+  return {i}; }"""
 
 
 def launch(p, headless):
@@ -211,6 +260,10 @@ ELEMENTS_JS = """most => {
     const o = {selector: name(e), kind: e.localName === 'input' ? 'input ' + e.type : e.getAttribute('role') || (e.matches(q) ? e.localName : getComputedStyle(e).cursor === 'pointer' ? 'clickable' : 'draggable'), text};
     if (e.disabled) o.disabled = true;
     if (e.type === 'range') o.range = [+(e.min || 0), +(e.max || 100)];
+    if (e.type === 'checkbox' || e.type === 'radio') o.checked = e.checked;
+    else if (e.localName === 'select') { o.text = (e.getAttribute('aria-label') || e.labels?.[0]?.firstChild?.textContent || '').trim().slice(0, 60);
+      o.value = e.selectedOptions[0]?.text.trim(); o.options = [...e.options].slice(0, 30).map(x => x.text.trim()); }
+    else if (/^(input|textarea)$/.test(e.localName) && e.type !== 'password' && e.value) o.value = e.value.slice(0, 60);
     if (r.top >= innerHeight || r.bottom <= 0) o.needs_scrolling = true;
     return o; })}; }"""
 
@@ -362,35 +415,47 @@ def _carried(page, sel, xy):
 
 
 def play(url, steps, style="normal", seed=None, viewport=(1280, 720), headless=False, linger=1.0, record=None, scale=1.5,
-         inspect=0):
+         inspect=0, locale="en-US"):
     """Run steps in your own app, see STEP. Every step can have "wait": seconds before it.
 
-    record: path of a new .mp4 to save the demo to. The cursor is drawn into the video, not into the window, then.
+    record: path of a new .mp4 or .gif to save the demo to. The cursor is drawn into the video, not into the window, then.
+    locale: language of the browser, so that dates and numbers look the same on every computer.
     inspect: return up to this many clickable elements of the page as it is after the last step."""
     _require_local(url)
     for s in steps:
         _check_step(s)
     if record is not None:
         record = Path(record).resolve()
-        if record.suffix.lower() != ".mp4":
-            raise ValueError("record must be a .mp4 path")
+        if record.suffix.lower() not in (".mp4", ".gif"):
+            raise ValueError("record must be a path that ends in .mp4 or .gif")
         if record.exists():
             raise FileExistsError(f"{record} exists; choose another name")
         if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
             raise RuntimeError("recording needs ffmpeg, which was not found on the PATH")
         if viewport[0] % 2 or viewport[1] % 2:
             raise ValueError("recording needs an even width and height")
-    mouse, log, scrolls, plan, rec, video, seen = Mouse(style, seed), [], [], [], None, None, None
+    mouse, log, scrolls, plan, rec, video, seen, blocked = Mouse(style, seed), [], [], [], None, None, None, []
     with tempfile.TemporaryDirectory() as td, sync_playwright() as p:
         b = launch(p, headless)
         try:
-            ctx = b.new_context(viewport={"width": viewport[0], "height": viewport[1]})
-            ctx.route("**/*", lambda r: r.abort() if r.request.is_navigation_request() and not is_local(r.request.url)
-                      else r.continue_())
+            ctx = b.new_context(viewport={"width": viewport[0], "height": viewport[1]}, locale=locale)
+
+            def gate(r):
+                if r.request.is_navigation_request() and not is_local(r.request.url):
+                    blocked.append(r.request.url[:200])
+                    return r.abort()
+                r.continue_()
+
+            ctx.route("**/*", gate)
             if not record:
                 ctx.add_init_script(CURSOR_JS)
             page = ctx.new_page()
-            page.goto(url)
+            try:
+                page.goto(url)
+            except PageError as e:
+                if "ERR_CONNECTION_REFUSED" in str(e) or "ERR_EMPTY_RESPONSE" in str(e):
+                    raise RuntimeError(f"nothing answers at {url}. Is your app running, and is the port right?") from None
+                raise
             _check(page)
             first = pos = np.array(viewport, float) / 2
             page.mouse.move(*pos)
@@ -433,10 +498,10 @@ def play(url, steps, style="normal", seed=None, viewport=(1280, 720), headless=F
                     page.mouse.move(*spot)
                 return False, spot
 
-            def scroll(dy, pos):
-                """Turn the wheel until the page has moved by dy pixels, notch by notch like a finger does."""
-                page.evaluate("p => { window.__cursorialAt = p; }", [float(v) for v in pos])
-                at = page.evaluate(SCROLL_JS, dy)
+            def scroll(dy, pos, box=None):
+                """Turn the wheel until the page (or this box in it) has moved by dy pixels, notch by notch like a finger does."""
+                where = [box, float(pos[0]), float(pos[1])]
+                at = page.evaluate(SCROLL_JS, where)
                 way = round(min(max(at["y"] + dy, 0), max(at["max"], 0)) - at["y"])
                 if not way:
                     raise ValueError("the page cannot scroll any further in that direction")
@@ -451,28 +516,54 @@ def play(url, steps, style="normal", seed=None, viewport=(1280, 720), headless=F
                         if at["wheel"]:
                             page.mouse.wheel(0, want - sent)
                         else:               # the cursor is over a list that would take the wheel for itself
-                            page.evaluate("d => document.scrollingElement.scrollBy({top: d, behavior: 'instant'})", want - sent)
+                            page.evaluate("([box, d]) => (box || document.scrollingElement).scrollBy({top: d, behavior: 'instant'})", [box, want - sent])
                         sent = want
                     idle(t0 + now + 1000 / FPS)
                 idle(clock() + 60)
-                got = round(page.evaluate(SCROLL_JS, dy)["y"] - at["y"])
+                got = round(page.evaluate(SCROLL_JS, where)["y"] - at["y"])
                 if not got:
                     raise ValueError("the page did not scroll")
                 scrolls.append({"t": round(t0 / 1000, 3), "by": got, "notches": n})
 
             def bring(sels, pos, always=False):
-                """Scroll until these elements can be seen, if they are not already. Boxes inside the page are left to _aim."""
+                """Scroll until these elements can be seen, if they are not already. Returns where the cursor is then."""
+                for x in sels:                          # inside a list that scrolls by itself?
+                    b = _box(page, x, scroll=False)
+                    inner = page.locator(x).first.evaluate_handle(INNER_JS).as_element()
+                    ib = inner and inner.bounding_box()
+                    if not ib or (b["y"] >= ib["y"] - 1 and b["y"] + b["height"] <= ib["y"] + ib["height"] + 1):
+                        continue
+                    if len(sels) > 1:
+                        return pos                      # both ends of a drag have to fit: left to _aim
+                    if ib["y"] < 0 or ib["y"] + min(ib["height"], 0.8 * viewport[1]) > viewport[1]:        # first the list itself
+                        at = page.evaluate(SCROLL_JS, [None, float(pos[0]), float(pos[1])])
+                        dy = ib["y"] + ib["height"] / 2 - 0.45 * viewport[1] if ib["height"] < 0.8 * viewport[1] else ib["y"] - 40
+                        if abs(min(max(at["y"] + dy, 0), max(at["max"], 0)) - at["y"]) >= 20:
+                            scroll(dy, pos)
+                            ib = inner.bounding_box()
+                    lo, hi = max(ib["y"], 0), min(ib["y"] + ib["height"], viewport[1])
+                    if hi - lo < 10:
+                        return pos
+                    if not (ib["x"] < pos[0] < ib["x"] + ib["width"] and lo < pos[1] < hi):
+                        pos = attempt({"x": ib["x"] + ib["width"] / 2, "y": (lo + hi) / 2, "size": min(ib["width"], hi - lo), "hover": True}, pos)[1]
+                    b = _box(page, x, scroll=False)
+                    at = page.evaluate(SCROLL_JS, [inner, float(pos[0]), float(pos[1])])
+                    dy = b["y"] + b["height"] / 2 - (lo + hi) / 2
+                    if abs(min(max(at["y"] + dy, 0), max(at["max"], 0)) - at["y"]) >= 1:
+                        scroll(dy, pos, inner)
+                    return pos
                 for _ in range(3):                      # pages that load more while scrolling need another try
                     bs = [_box(page, x, scroll=False) for x in sels]
                     top, bottom = min(b["y"] for b in bs), max(b["y"] + b["height"] for b in bs)
                     if not always and top >= 0 and bottom <= viewport[1]:
-                        return
-                    at = page.evaluate(SCROLL_JS, 0)
+                        break
+                    at = page.evaluate(SCROLL_JS, [None, float(pos[0]), float(pos[1])])
                     dy = (top + bottom) / 2 - 0.45 * viewport[1] if bottom - top < 0.8 * viewport[1] else top - 40
                     if abs(min(max(at["y"] + dy, 0), max(at["max"], 0)) - at["y"]) < 20:
-                        return
+                        break
                     scroll(dy, pos)
                     always = False
+                return pos
 
             def attempt(s, pos):
                 """Carry out one mouse step. (False, position) if the element was not under the cursor when it mattered."""
@@ -571,30 +662,67 @@ def play(url, steps, style="normal", seed=None, viewport=(1280, 720), headless=F
                     elif down:                          # not on a US keyboard, for example an umlaut
                         page.keyboard.insert_text(key)
 
+            def carry_out(s, pos):
+                """One mouse step with everything around it. Returns where the cursor is then."""
+                to = s.get("drag_to") or {}
+                if "selector" in s and "x" not in to:
+                    pos = bring([s["selector"]] + [to[k] for k in ("selector",) if k in to], pos)
+                for _ in range(3):                      # the page may move while the cursor is on its way: then aim again
+                    done, pos = attempt(s, pos)
+                    if done:
+                        return pos
+                raise ValueError(f"{s['selector']} is covered by something else or keeps moving, so it was not clicked")
+
+            def choose(s, pos):
+                """Open a dropdown and click one of its options."""
+                sel = s["selector"]
+                _box(page, sel, scroll=False)
+                r = page.locator(sel).first.evaluate(SELECT_JS, s["select"])
+                if "error" in r:
+                    raise ValueError(f"{sel} {r['error']}")
+                pos = carry_out({"selector": sel}, pos)
+                pos = carry_out({"selector": f"#cursorial-list [data-i='{r['i']}']"}, pos)
+                page.evaluate("() => document.getElementById('cursorial-list')?.remove()")
+                page.locator(sel).first.select_option(index=r["i"], timeout=3000)
+                log[-1]["selected"] = str(s["select"])
+                return pos
+
+            def press(keys):
+                for k in keys if isinstance(keys, list) else [keys]:
+                    _check(page)
+                    down, up = mouse.hands.type("a")[0]
+                    try:
+                        page.keyboard.press(k, delay=up - down)
+                    except PageError as e:
+                        raise ValueError(f"{k!r} is not a key. Examples: Enter, Escape, ArrowDown, Control+A") from e
+                    idle(clock() + 120)
+
             for s in steps:
                 if s.get("wait"):
                     idle(clock() + 1000 * s["wait"])
                 if "wait_for" in s:
                     _wait_for(page, s["wait_for"], s.get("timeout", 15))
                 if "scroll_to" in s:
-                    bring([s["scroll_to"]], pos, always=True)
-                    b = _box(page, s["scroll_to"], scroll=False)
-                    if b["y"] >= viewport[1] or b["y"] + b["height"] <= 0:
+                    pos = bring([s["scroll_to"]], pos, always=True)
+                    there = _box(page, s["scroll_to"], scroll=False)
+                    if there["y"] >= viewport[1] or there["y"] + there["height"] <= 0:
                         raise ValueError(f"could not scroll to {s['scroll_to']}")
                 if "scroll" in s:
                     scroll(s["scroll"], pos)
                 if "selector" in s or "x" in s:
-                    to = s.get("drag_to") or {}
-                    if "selector" in s and not ("x" in to):
-                        bring([s["selector"]] + [to[k] for k in ("selector",) if k in to], pos)
-                    for _ in range(3):                  # the page may move while the cursor is on its way: then aim again
-                        done, pos = attempt(s, pos)
-                        if done:
-                            break
-                    else:
-                        raise ValueError(f"{s['selector']} is covered by something else or keeps moving, so it was not clicked")
+                    if "selector" in s and not any(k in s for k in ("select", "type", "hover", "keys", "drag_to")):
+                        _box(page, s["selector"], scroll=False)
+                        if page.locator(s["selector"]).first.evaluate("e => e instanceof HTMLSelectElement && !e.multiple && e.size < 2"):
+                            raise ValueError(f'{s["selector"]} is a dropdown; say which option: {{"selector": "{s["selector"]}", "select": "..."}}')
+                    pos = (choose if "select" in s else carry_out)(s, pos)
+                if s.get("clear"):
+                    press(["ControlOrMeta+A"] + ([] if s["type"] else ["Backspace"]))
+                if "keys" in s and "type" not in s:
+                    press(s["keys"])
                 if "type" in s:
                     write(str(s["type"]).replace("\r\n", "\n"))
+                    if "keys" in s:
+                        press(s["keys"])
             idle(clock() + 1000 * linger)
             end = clock()
             if inspect:
@@ -605,8 +733,12 @@ def play(url, steps, style="normal", seed=None, viewport=(1280, 720), headless=F
             b.close()
         if rec:
             record.parent.mkdir(parents=True, exist_ok=True)
-            rec.save(record, epoch, epoch + end, plan, first, scale)
-            w, h, fps, dur = probe(record)
+            mp4 = record if record.suffix.lower() == ".mp4" else Path(td) / "demo.mp4"
+            rec.save(mp4, epoch, epoch + end, plan, first, scale)
+            w, h, fps, dur = probe(mp4)
+            if mp4 != record:
+                w, h, fps = to_gif(mp4, record)
             video = {"file": str(record), "width": w, "height": h, "fps": fps, "duration_s": round(dur, 2), "run_s": round(end / 1000, 2),
                      "page_pictures": len(rec.frames)}
-    return {"clicks": log} | ({"scrolls": scrolls} if scrolls else {}) | ({"page": seen} if seen else {}) | ({"video": video} if video else {})
+    return {"clicks": log} | ({"scrolls": scrolls} if scrolls else {}) | ({"page": seen} if seen else {}) | (
+        {"not_opened": sorted(set(blocked)), "note": "the app tried to open these, but only localhost is allowed"} if blocked else {}) | ({"video": video} if video else {})

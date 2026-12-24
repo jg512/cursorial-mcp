@@ -1,9 +1,10 @@
-"""Make the two GIFs of the README. Needs ffmpeg, Chrome and, for the comparison, the data in data/raw.
+"""Make the three GIFs of the README. Needs ffmpeg, Chrome and, for the comparison, the data in data/raw.
 
-    python docs/figures/make_gifs.py demo compare
+    python docs/figures/make_gifs.py demo versus compare
 """
 import functools
 import http.server
+import json
 import subprocess
 import sys
 import tempfile
@@ -24,22 +25,62 @@ def gif(src, out, width, fps):
     print(out.name, round(out.stat().st_size / 1e6, 2), "MB")
 
 
-def demo():
-    import json
+def scripted(mouse, pos, target, size, c, **kw):
+    """What most scripts do: a straight line at steady speed, and a click the moment it arrives."""
+    from cursorial.core import Motion
+    way, t, press = [pos, target], [0.0, 400.0], 401.0
+    if c.get("to") is not None:
+        way, t = way + [target, c["to"]], t + [450.0, 850.0]
+    end = t[-1] + 40
+    return Motion(np.array(t + [end]), np.array(way + way[-1:], float), press, end, 1.0)
 
-    from cursorial.play import play
-    app = ROOT / "examples/photo-desk"
+
+def record(steps, out, seed=8, plain=False):
+    """The example app with these steps. plain: with the scripted cursor and evenly timed keys."""
+    from unittest import mock
+
+    from cursorial import play as player
+    from cursorial.rhythm import Hands
 
     class Quiet(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *a): pass
 
-    s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(app)))
+    s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(ROOT / "examples/photo-desk")))
     threading.Thread(target=s.serve_forever, daemon=True).start()
+    go = lambda: player.play(f"http://127.0.0.1:{s.server_port}", steps, seed=seed, viewport=(960, 540), headless=True, record=out, linger=1.2)
+    try:
+        if not plain:
+            return go()
+        with mock.patch.object(player, "act", scripted), mock.patch.object(Hands, "type", lambda self, text: [(60 * i, 60 * i + 30) for i in range(len(text))]):
+            return go()
+    finally:
+        s.shutdown()
+
+
+STEPS = json.loads((ROOT / "examples/photo-desk/demo.json").read_text())
+
+
+def demo():
     with tempfile.TemporaryDirectory() as d:
-        mp4 = Path(d) / "demo.mp4"
-        play(f"http://127.0.0.1:{s.server_port}", json.loads((app / "demo.json").read_text()), seed=8, headless=True, record=mp4, linger=.8)
-        gif(["-ss", "0.6", "-i", str(mp4)], OUT / "demo.gif", 800, 20)
-    s.shutdown()
+        record(STEPS, Path(d) / "demo.mp4")
+        gif(["-ss", "0.3", "-i", str(Path(d) / "demo.mp4")], OUT / "demo.gif", 840, 20)
+
+
+def versus():
+    """The same steps twice: a plain scripted cursor and cursorial."""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        for name, plain in (("a", True), ("b", False)):
+            record(STEPS[:4], d / f"{name}.mp4", plain=plain)
+        W, H, top = 960, 540, 60
+        im = Image.new("RGB", (2 * W + 20, H + top), PAPER); g = ImageDraw.Draw(im); font = ImageFont.truetype("segoeui.ttf", 32)
+        g.text((8, 6), "A script: straight line, steady speed", ORANGE, font); g.text((W + 28, 6), "cursorial", BLUE, font)
+        im.save(d / "back.png")
+        length = max(float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(d / f"{n}.mp4")],
+                                          capture_output=True, text=True, check=True).stdout) for n in "ab")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-loop", "1", "-framerate", "60", "-i", str(d / "back.png"), "-i", str(d / "a.mp4"), "-i", str(d / "b.mp4"),
+                        "-filter_complex", f"[0][1]overlay=0:{top}:eof_action=repeat[x];[x][2]overlay={W + 20}:{top}:eof_action=repeat", "-t", f"{length:.2f}", str(d / "v.mp4")], check=True)
+        gif(["-ss", "0.3", "-i", str(d / "v.mp4")], OUT / "versus.gif", 960, 20)
 
 
 def compare():
@@ -91,5 +132,5 @@ def compare():
 
 
 if __name__ == "__main__":
-    for x in sys.argv[1:] or ("demo", "compare"):
-        {"demo": demo, "compare": compare}[x]()
+    for x in sys.argv[1:] or ("demo", "versus", "compare"):
+        {"demo": demo, "versus": versus, "compare": compare}[x]()

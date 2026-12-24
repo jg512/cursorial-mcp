@@ -29,8 +29,8 @@ cursorial play http://localhost:5173 --steps @steps.json --headless --record dem
 ]
 ```
 
-All kinds of steps are listed in [For agents](agents.md#steps). Videos have the size of the page, 1280 × 720, at 60
-frames per second. While recording, the cursor is drawn into the video and not shown in the window.
+All kinds of steps are listed in [For agents](agents.md#steps). Videos have the size of the page, 1280 × 720 unless you
+say `--size 960x540`, at 60 frames per second. If the file name ends in `.gif`, you get a GIF, 800 pixels wide. While recording, the cursor is drawn into the video and not shown in the window.
 
 `--style calm`, `normal` or `fast` changes the pace. `--seed 7` gives the same movement every time; try a few seeds if you
 do not like one.
@@ -47,7 +47,7 @@ cursorial render screen.mp4 out.mp4 --clicks '[{"t": 1.5, "x": 300, "y": 200, "s
 
 `t` is the second of the click, `x` and `y` are pixels in the video, and `size` is the smaller side of the button. Add
 `"double": true` for a double click, or `"to": [900, 300]` and `"to_t": 4.8` for a drag. If two clicks are so close that
-nobody could make them, you get an error.
+nobody could make them, you get an error. If they are only a bit too close, `rushed_clicks_at_s` in the answer names them.
 
 ## From Python
 

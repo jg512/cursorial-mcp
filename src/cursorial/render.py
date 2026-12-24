@@ -132,6 +132,18 @@ def overlay(video, out, xy, down, ms, fps, scale=1.5, source=(), pre=""):
             raise RuntimeError("ffmpeg failed: " + r.stderr[-800:])
 
 
+def to_gif(video, out, width=800, fps=20):
+    """A small, sharp GIF from a video. Returns (width, height, frames per second)."""
+    w, h = probe(video)[:2]
+    f = (f"fps={fps},scale={min(width, w)}:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=160:stats_mode=diff[p];"
+         "[b][p]paletteuse=dither=none:diff_mode=rectangle")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(video), "-vf", f, str(out)], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    if r.returncode:
+        raise RuntimeError("ffmpeg failed: " + r.stderr[-800:])
+    return min(width, w), round(h * min(width, w) / w), fps
+
+
 def render(video, clicks, out, start=None, style="normal", seed=None, scale=1.5, overwrite=False):
     video, out = Path(video).resolve(), Path(out).resolve()
     if not video.is_file():
@@ -140,6 +152,8 @@ def render(video, clicks, out, start=None, style="normal", seed=None, scale=1.5,
         raise ValueError("out must be a different file from the input video")
     if out.exists() and not overwrite:
         raise FileExistsError(f"{out} exists; choose another name or pass overwrite")
+    if out.suffix.lower() not in (".mp4", ".mov", ".mkv", ".gif"):
+        raise ValueError("out must end in .mp4, .mov, .mkv or .gif")
     if not shutil.which("ffmpeg"):
         raise RuntimeError("ffmpeg not found on PATH")
     w, h, fps, dur = probe(video)
@@ -151,6 +165,11 @@ def render(video, clicks, out, start=None, style="normal", seed=None, scale=1.5,
     plan = timeline(clicks, (w, h), first, style, seed)
     ms = np.arange(int(np.ceil(dur * fps)) + 1) * 1000 / fps
     xy, down = track(plan, first, ms)
-    overlay(video, out, xy, down, ms, fps, scale)
+    if out.suffix.lower() == ".gif":
+        with tempfile.TemporaryDirectory() as td:
+            overlay(video, Path(td) / "v.mp4", xy, down, ms, fps, scale)
+            to_gif(Path(td) / "v.mp4", out)
+    else:
+        overlay(video, out, xy, down, ms, fps, scale)
     return {"out": str(out), "width": w, "height": h, "fps": fps, "duration_s": dur, "clicks": len(plan),
             "rushed_clicks_at_s": [round((t0 + m.press) / 1000, 3) for t0, m in plan if m.rushed]}
