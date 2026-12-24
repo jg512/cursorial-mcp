@@ -1,0 +1,24 @@
+name: tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["rhythm motion", "safety mcp video", "play", "scroll_and_type", "moving_pages"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+      - run: uv sync
+      - run: uvx ruff check src tests docs
+      # Left out: test_timing needs a quiet computer, test_lab needs the data, and the bit-by-bit comparison only holds
+      # for one processor and numpy build.
+      - run: uv run pytest -q --tb=short --deselect tests/test_motion.py::test_click_output_is_unchanged $(printf 'tests/test_%s.py ' ${{ matrix.part }})

@@ -1,0 +1,8 @@
+[
+  {"selector": "#new", "wait": 0.6},
+  {"selector": "#coast", "drag_to": {"selector": "#album"}, "wait": 0.5},
+  {"selector": "#light", "drag_to": {"value": 72}, "wait": 0.4},
+  {"selector": "#name", "type": "Summer by the sea", "wait": 0.4},
+  {"selector": "#send", "wait": 0.7},
+  {"scroll": -900, "wait": 0.8}
+]

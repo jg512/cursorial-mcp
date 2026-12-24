@@ -1,0 +1,53 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Photo desk</title>
+<!-- A small made-up app for trying cursorial. One file, no libraries. The photos are drawn with CSS. -->
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 "Segoe UI",system-ui,sans-serif;background:#f1efea;color:#24292b;height:1720px;position:relative}
+header{position:sticky;top:0;z-index:20;height:60px;background:#fbfaf7;border-bottom:1px solid #dcd8cf;display:flex;align-items:center;gap:16px;padding:0 60px}
+header b{font-size:17px;letter-spacing:.2px;margin-right:12px}#msg{color:#5d6a63}
+button{font:inherit;padding:8px 16px;border:1px solid #b9b4a8;background:#fff;border-radius:7px}button:hover{background:#eef3ee;border-color:#7d9385}
+button.main{background:#2f5d50;border-color:#2f5d50;color:#fff}button.main:hover{background:#274d42}
+h2{font-size:14px;font-weight:600;color:#6b6a62;margin:0 0 12px}
+section{position:absolute}.photo{position:absolute;width:190px;height:136px;border-radius:8px;border:5px solid #fff;box-shadow:0 1px 4px #0003;overflow:hidden;user-select:none;z-index:2;cursor:grab}
+.photo span{position:absolute;left:8px;bottom:5px;color:#fff;font-size:12px;text-shadow:0 1px 3px #000a}.photo.held{box-shadow:0 12px 24px #0004;z-index:9}.photo.open{outline:3px solid #2f5d50}
+.coast{background:radial-gradient(circle at 72% 30%,#ffe9b8 0 9%,#0000 10%),linear-gradient(#e9b98a 0 46%,#4b7f91 47% 74%,#2d5866 75%)}
+.hills{background:radial-gradient(ellipse at 25% 100%,#4d6b45 0 45%,#0000 46%),radial-gradient(ellipse at 80% 105%,#6f8a55 0 52%,#0000 53%),linear-gradient(#a9c6d4,#dde6df)}
+.night{background:radial-gradient(circle at 30% 28%,#f3eed8 0 7%,#0000 8%),linear-gradient(#0000 68%,#141d2e 69%),linear-gradient(#22304d,#56628a)}
+.town{background:linear-gradient(90deg,#0000 12%,#94523f 12% 30%,#0000 30% 36%,#c08a55 36% 58%,#0000 58% 64%,#7a4a48 64% 86%,#0000 86%) 0 100%/100% 58% no-repeat,linear-gradient(#cfdbe0,#efe6d6)}
+#album{left:880px;top:96px;width:340px;height:300px;border:2px dashed #b3ad9f;border-radius:12px;padding:16px;background:#f7f5f0}#album.over{border-color:#2f5d50;background:#edf3ee}
+#edit{left:60px;top:440px;width:1160px;background:#fbfaf7;border:1px solid #dcd8cf;border-radius:12px;padding:22px 24px;display:flex;gap:60px;align-items:center}
+label{display:flex;gap:14px;align-items:center}input[type=range]{width:380px;accent-color:#2f5d50}
+input[type=text]{font:inherit;padding:8px 10px;width:300px;border:1px solid #b9b4a8;border-radius:7px;background:#fff}input:focus{outline:2px solid #2f5d50}
+#feed{left:60px;top:590px;width:1160px;display:grid;grid-template-columns:repeat(4,1fr);gap:18px}#feed div{height:180px;border-radius:8px;border:5px solid #fff;box-shadow:0 1px 4px #0003}
+#print{left:60px;top:1440px;width:1160px;background:#fbfaf7;border:1px solid #dcd8cf;border-radius:12px;padding:22px 24px;display:flex;gap:24px;align-items:center;justify-content:space-between}
+</style>
+<header><b>Photo desk</b><button id="new" class="main">New album</button><button id="reset">Start over</button><span id="msg">4 photos</span></header>
+<section style="left:60px;top:96px"><h2>Loose photos</h2></section>
+<div class="photo coast" id="coast" style="left:60px;top:134px"><span>coast.jpg</span></div>
+<div class="photo hills" id="hills" style="left:276px;top:134px"><span>hills.jpg</span></div>
+<div class="photo night" id="night" style="left:492px;top:134px"><span>night.jpg</span></div>
+<div class="photo town" id="town" style="left:168px;top:288px"><span>town.jpg</span></div>
+<section id="album"><h2 id="title">No album yet</h2></section>
+<section id="edit"><label>Brightness <input type="range" id="light" min="0" max="100" value="35"></label>
+<label>Album name <input type="text" id="name" spellcheck="false" placeholder="Give it a name"></label></section>
+<section id="feed"></section>
+<section id="print"><div><h2 style="margin:0">Print</h2><span id="order">Nothing ordered</span></div><button id="send" class="main">Order prints</button></section>
+<script>
+const $ = id => document.getElementById(id), say = t => $('msg').textContent = t;
+const kinds = ['hills', 'coast', 'town', 'night'];
+for (let i = 0; i < 16; i++) { const d = document.createElement('div'); d.className = kinds[(i * 7 + (i >> 2)) % 4]; $('feed').append(d); }
+let held, dx, dy;
+for (const p of document.querySelectorAll('.photo')) {
+  p.onmousedown = e => { held = p; dx = e.pageX - p.offsetLeft; dy = e.pageY - p.offsetTop; p.classList.add('held'); e.preventDefault(); };
+  p.ondblclick = () => { p.classList.toggle('open'); say(p.innerText + ' selected'); };
+}
+const inside = p => { const a = $('album'), x = p.offsetLeft + 95, y = p.offsetTop + 68;
+  return x > a.offsetLeft && x < a.offsetLeft + a.offsetWidth && y > a.offsetTop && y < a.offsetTop + a.offsetHeight; };
+onmousemove = e => { if (!held) return; held.style.left = e.pageX - dx + 'px'; held.style.top = e.pageY - dy + 'px'; $('album').classList.toggle('over', inside(held)); };
+onmouseup = () => { if (!held) return; held.classList.remove('held'); $('album').classList.remove('over');
+  if (inside(held)) say(held.innerText + ' added'); held = null; };
+$('new').onclick = () => { $('title').textContent = 'New album'; say('Album created'); };
+$('name').oninput = () => $('title').textContent = $('name').value || 'New album';
+$('light').oninput = () => document.querySelectorAll('.photo').forEach(p => p.style.filter = `brightness(${.72 + $('light').value / 125})`);
+$('reset').onclick = () => location.reload();
+$('send').onclick = () => { $('order').textContent = 'Ordered: ' + $('title').textContent; $('send').textContent = 'Done'; };
+</script></html>
