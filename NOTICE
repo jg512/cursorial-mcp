@@ -1,0 +1,22 @@
+cursorial
+Copyright (c) 2026 jg512. The code is under the MIT licence, see LICENSE.
+
+The trained model, src/cursorial/weights/motion.npz, was made from three datasets that are published under the
+Creative Commons Attribution 4.0 licence (https://creativecommons.org/licenses/by/4.0/). If you pass the model on,
+keep this notice:
+
+  Boğaziçi University Mouse Dynamics Dataset. Metehan Yıldırım, Arjen Aykan Kılıç, Emin Anarım.
+  https://doi.org/10.17632/w6cxr8yc7p.2
+  Used for clicks, drags and double clicks. docs/assets/compare.gif shows seven movements from it.
+  Changes: a subset, resampled to 60 Hz and cut into single movements.
+
+  A Versatile Dataset of Mouse and Eye Movements on Search Engine Results Pages (AdSERP).
+  Kayhan Latifzadeh, Jacek Gwizdka, Luis A. Leiva.
+  https://doi.org/10.5281/zenodo.15236546
+  Used for scrolling. Changes: wheel and scroll events only, split into flicks.
+
+  KeyRecs: Keystroke Dynamics Dataset. Tiago Dias, João Vitorino, Eva Maia, Orlando Sousa, Isabel Praça.
+  https://doi.org/10.5281/zenodo.7886743
+  Used for typing. Changes: free text only, control keys and long pauses removed.
+
+The authors of the datasets have not reviewed or endorsed this project. The recordings are not part of it.
