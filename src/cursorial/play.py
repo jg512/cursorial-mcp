@@ -137,6 +137,19 @@ class Recorder:
         return down
 
 
+def as_it_happened(mo, real):
+    """The motion with its presses and releases at the times they really had, so the video shows a click when the page reacts to it.
+    A stalled computer can make them late; the way there is stretched to fit."""
+    planned = [x for d in mo.held for x in d]
+    a = np.r_[0, min(mo.delay, planned[0]), planned]
+    b = np.maximum.accumulate(np.r_[a[:2], real])
+    keep = np.r_[True, np.diff(a) > 0]
+    a, b = a[keep], b[keep]
+    at = lambda t: np.where(np.asarray(t) > a[-1], t + b[-1] - a[-1], np.interp(t, a, b))
+    downs = tuple(zip(real[::2], real[1::2]))
+    return replace(mo, t=at(mo.t), press=real[0], release=real[-1], downs=downs)
+
+
 def _box(page, sel, scroll=True):
     el = page.locator(sel).first
     try:
@@ -532,6 +545,7 @@ def play(url, steps, style="normal", seed=None, viewport=(1280, 720), headless=F
                 page.mouse.move(*pos)
                 if s.get("hover"):
                     return not sel or _hits(page, sel, pos), pos
+                plan[-1] = (epoch + t0, as_it_happened(mo, real))
                 x, y = mo.at(mo.press)[0]
                 e = {"t": round((t0 + real[0]) / 1000, 3), "x": round(float(x), 1), "y": round(float(y), 1),
                      "planned_press_ms": round(mo.press), "actual_press_ms": round(real[0])}

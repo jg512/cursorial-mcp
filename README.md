@@ -118,7 +118,7 @@ src/cursorial/       what you use
 examples/            a small app and a demo for it
 skills/              a skill file for agents
 docs/                the guides above, with the raw test output in docs/results/
-tests/               38 tests, many in a real browser
+tests/               39 tests, many in a real browser
 ```
 
 ## Licence and data

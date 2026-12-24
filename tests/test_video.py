@@ -48,3 +48,31 @@ def test_tight_clicks_and_bad_clicks():
     for bad in ([], [{}], [dict(t="1", x=1, y=1)], [dict(t=.05, x=1, y=1)], [dict(t=1, x=1, y=1), dict(t=1.05, x=900, y=1)]):
         with pytest.raises(ValueError):
             timeline(bad, (1280, 720))
+
+
+def test_a_stalled_page_does_not_split_click_and_video(tmp_path):
+    """The page freezes for a second just before the press. The ring in the video has to be as late as the real click."""
+    import functools
+    import http.server
+    import threading
+
+    from cursorial.play import play
+    (tmp_path / "index.html").write_text(
+        "<body style='margin:0;background:#1d2733'><button id=a style='position:absolute;left:900px;top:400px;width:140px;height:60px'>a</button>"
+        "<script>a.onmouseenter=()=>{const t=performance.now();while(performance.now()-t<1300);}</script>")
+
+    class H(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *a): pass
+
+    s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(H, directory=str(tmp_path)))
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    out = tmp_path / "v.mp4"
+    try:
+        c = play(f"http://127.0.0.1:{s.server_port}", [{"selector": "#a"}], seed=2, headless=True, linger=.4, record=out)["clicks"][0]
+    finally:
+        s.shutdown()
+    assert c["actual_press_ms"] - c["planned_press_ms"] > 300          # it really was late
+    raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(out), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
+    f = np.frombuffer(raw, np.uint8).reshape(-1, 720, 1280, 3)
+    ring = [((g[..., 0].astype(int) - g[..., 2] > 90) & (g[..., 1] > 120)).sum() > 60 for g in f]
+    assert abs(ring.index(True) / 60 - c["t"]) < .05
