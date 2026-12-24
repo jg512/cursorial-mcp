@@ -30,7 +30,8 @@ cursorial play http://localhost:5173 --steps @steps.json --headless --record dem
 ```
 
 All kinds of steps are listed in [For agents](agents.md#steps). Videos have the size of the page, 1280 × 720 unless you
-say `--size 960x540`, at 60 frames per second. If the file name ends in `.gif`, you get a GIF, 800 pixels wide. While recording, the cursor is drawn into the video and not shown in the window.
+say `--size 960x540`, at 60 frames per second. If the file name ends in `.gif`, you get a GIF, at most 800
+pixels wide; for another width, record an `.mp4` and convert it with ffmpeg. While recording, the cursor is drawn into the video and not shown in the window.
 
 `--style calm`, `normal` or `fast` changes the pace. `--seed 7` gives the same movement every time; try a few seeds if you
 do not like one.

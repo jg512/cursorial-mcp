@@ -22,11 +22,15 @@ const L=[];add.onclick=()=>dlg.showModal();save.onclick=e=>{e.preventDefault();d
 for(const n of ['click','change','keydown'])addEventListener(n,e=>L.push([n,e.target.id,n=='keydown'?e.key:e.target.value||'']),true);
 let far=0,low0=0;addEventListener('scroll',e=>{far=Math.max(far,scrollY)},true);
 setInterval(()=>fetch('/log',{method:'POST',body:JSON.stringify({L,far,y:scrollY,list:list.scrollTop,low:low.scrollTop,title:title.value,prio:prio.value,open:dlg.open,left:!!document.getElementById('cursorial-list')})}),60)
+class Card extends HTMLElement{connectedCallback(){this.attachShadow({mode:'open'}).innerHTML='<select id=shade><option>Red<option>Blue</select><p><button>One</button><button>Two</button></p>'}}
+customElements.define('my-card',Card);const card=document.createElement('my-card');card.id='card';card.style.cssText='position:absolute;left:450px;top:120px';document.body.append(card);
+card.shadowRoot.addEventListener('click',e=>L.push(['inside',e.target.textContent,'']));
+setInterval(()=>fetch('/log',{method:'POST',body:JSON.stringify({L,shade:card.shadowRoot.getElementById('shade').value,stand_in:!!card.shadowRoot.getElementById('cursorial-list')})}),60)
 </script>""".encode()
 
 
 @contextlib.contextmanager
-def site():
+def site(everything=False):
     logs = []
 
     class H(http.server.BaseHTTPRequestHandler):
@@ -34,11 +38,12 @@ def site():
             self.send_response(200); self.send_header("content-type", "text/html"); self.end_headers(); self.wfile.write(PAGE)
 
         def do_POST(self):
-            logs.append(json.loads(self.rfile.read(int(self.headers["content-length"])))); self.send_response(204); self.end_headers()
+            d = json.loads(self.rfile.read(int(self.headers["content-length"]))); (logs if "far" in d or self.server.all else []).append(d); self.send_response(204); self.end_headers()
 
         def log_message(self, *a): pass
 
     s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    s.all = everything
     threading.Thread(target=s.serve_forever, daemon=True).start()
     try:
         yield f"http://127.0.0.1:{s.server_port}", logs
@@ -59,6 +64,17 @@ def test_dropdown_in_a_dialog(tmp_path):
                 play(url, [{"selector": "#add"}, {"selector": "#prio", "select": want}], headless=True, linger=0)
         with pytest.raises(ValueError, match="dropdown"):
             play(url, [{"selector": "#add"}, {"selector": "#prio"}], headless=True, linger=0)
+
+
+def test_inside_shadow_dom():
+    with site(True) as (url, logs):
+        page = play(url, [], headless=True, linger=.1, inspect=300)["page"]["elements"]
+        two = [e["selector"] for e in page if e["text"] == "Two"]
+        assert "#shade" in [e["selector"] for e in page] and len(two) == 1
+        play(url, [{"selector": "#shade", "select": "Blue"}, {"selector": two[0]}], seed=1, headless=True, linger=.4)
+    seen = [l for l in logs if "shade" in l]
+    assert seen[-1]["shade"] == "Blue" and any(l["stand_in"] for l in seen) and not seen[-1]["stand_in"]
+    assert [e[1] for e in seen[-1]["L"] if e[0] == "inside"][-1] == "Two"
 
 
 def test_lists_scroll_by_themselves():

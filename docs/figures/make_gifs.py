@@ -74,11 +74,11 @@ def versus():
             record(STEPS[:4], d / f"{name}.mp4", plain=plain)
         W, H, top = 960, 540, 60
         im = Image.new("RGB", (2 * W + 20, H + top), PAPER); g = ImageDraw.Draw(im); font = ImageFont.truetype("segoeui.ttf", 32)
-        g.text((8, 6), "A script: straight line, steady speed", ORANGE, font); g.text((W + 28, 6), "cursorial", BLUE, font)
+        g.text((8, 6), "A script: straight line, steady speed (repeats)", ORANGE, font); g.text((W + 28, 6), "cursorial", BLUE, font)
         im.save(d / "back.png")
         length = max(float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(d / f"{n}.mp4")],
                                           capture_output=True, text=True, check=True).stdout) for n in "ab")
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-loop", "1", "-framerate", "60", "-i", str(d / "back.png"), "-i", str(d / "a.mp4"), "-i", str(d / "b.mp4"),
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-loop", "1", "-framerate", "60", "-i", str(d / "back.png"), "-stream_loop", "-1", "-i", str(d / "a.mp4"), "-i", str(d / "b.mp4"),
                         "-filter_complex", f"[0][1]overlay=0:{top}:eof_action=repeat[x];[x][2]overlay={W + 20}:{top}:eof_action=repeat", "-t", f"{length:.2f}", str(d / "v.mp4")], check=True)
         gif(["-ss", "0.3", "-i", str(d / "v.mp4")], OUT / "versus.gif", 960, 20)
 

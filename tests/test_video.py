@@ -38,6 +38,13 @@ def test_render_video(tmp_path):
         render(src, [dict(t=1, x=1, y=1)], out)
 
 
+def test_render_gif_reports_its_real_size(tmp_path):
+    src, out = tmp_path / "in.mp4", tmp_path / "out.gif"
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=gray:s=960x540:r=30:d=2", "-pix_fmt", "yuv420p", str(src)], check=True)
+    r = render(src, [dict(t=1.5, x=500, y=100)], out, seed=1)
+    assert (r["width"], r["height"], r["fps"]) == probe(out)[:3] == (800, 450, 20)
+
+
 def test_tight_clicks_and_bad_clicks():
     r = np.random.default_rng(0)
     for k in range(15):

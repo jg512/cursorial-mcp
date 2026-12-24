@@ -20,7 +20,8 @@ cursor is also straighter than a real one, on purpose. Do not rely on it to pass
 Characters that a US keyboard does not have, such as ü, appear at the right time but without a real key press.
 
 **Scrolling.** Learned from mouse wheels on search result pages. No touchpad, no dragging of the scroll bar, only up and down.
-A list inside the page is scrolled when you click something in it. If both ends of a drag are in such a list, it jumps there at once.
+A list inside the page is scrolled when you click something in it. If both ends of a drag are in such a list, it jumps there at once. A list inside another scrolling box gets
+more scrolling than a person would need.
 
 **Dropdowns.** Chrome draws the list of a `<select>` outside the page, where a recording cannot see it. During a `select` step
 you see a stand-in with the same options, so it may look a little different from the real one.

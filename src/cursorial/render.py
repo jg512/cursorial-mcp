@@ -168,7 +168,7 @@ def render(video, clicks, out, start=None, style="normal", seed=None, scale=1.5,
     if out.suffix.lower() == ".gif":
         with tempfile.TemporaryDirectory() as td:
             overlay(video, Path(td) / "v.mp4", xy, down, ms, fps, scale)
-            to_gif(Path(td) / "v.mp4", out)
+            w, h, fps = to_gif(Path(td) / "v.mp4", out)
     else:
         overlay(video, out, xy, down, ms, fps, scale)
     return {"out": str(out), "width": w, "height": h, "fps": fps, "duration_s": dur, "clicks": len(plan),

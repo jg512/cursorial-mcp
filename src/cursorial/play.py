@@ -100,7 +100,9 @@ def _check_step(s):
     if ok and "keys" in s:
         keys = s["keys"] if isinstance(s["keys"], list) else [s["keys"]]
         ok = bool(keys) and all(isinstance(k, str) and k for k in keys)
-    ok = ok and ("clear" not in s or "type" in s) and ("select" not in s or ("selector" in s and isinstance(s["select"], (str, int))))
+    if ok and "clear" in s and "type" not in s:
+        raise ValueError(f'"clear" needs "type": the new text, or "" to leave it empty; got {s}')
+    ok = ok and ("select" not in s or ("selector" in s and isinstance(s["select"], (str, int))))
     if not ok:
         raise ValueError(f"{STEP}; got {s}")
     if not num(s.get("wait") or 0) or (s.get("wait") or 0) < 0:
@@ -222,7 +224,8 @@ SELECT_JS = """(e, want) => {
       box.append(d); });
     host.attachShadow({mode: 'open'}).append(box);
     for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) host.addEventListener(t, q => { q.stopPropagation(); q.preventDefault(); });
-    e.parentElement.append(host); host.showPopover?.();
+    (e.parentElement || e.parentNode).append(host); host.showPopover?.();
+    window.__cursorialList = host;        // may sit inside a shadow root, where the document cannot find it
   }, {capture: true, once: true});
   return {i}; }"""
 
@@ -239,21 +242,25 @@ def launch(p, headless):
 
 ELEMENTS_JS = """most => {
   const q = 'a[href],button,input,select,textarea,summary,[role=button],[role=link],[role=tab],[role=menuitem],[role=checkbox],[role=switch],[role=slider],[role=option],[onclick],[draggable=true],[contenteditable=true]';
-  const one = s => { try { return document.querySelectorAll(s).length === 1; } catch { return false; } };
+  const roots = [document];               // the page and every open shadow root in it; selectors of play look into those too
+  for (const r of roots) for (const e of r.querySelectorAll('*')) if (e.shadowRoot) roots.push(e.shadowRoot);
+  const one = s => { try { return roots.reduce((n, r) => n + r.querySelectorAll(s).length, 0) === 1; } catch { return false; } };
   const attr = (e, a) => e.hasAttribute(a) && `${e.localName}[${a}=${JSON.stringify(e.getAttribute(a))}]`;
   const name = e => {
     if (e.id && one('#' + CSS.escape(e.id))) return '#' + CSS.escape(e.id);
     for (const a of ['data-testid', 'data-test', 'name', 'aria-label', 'placeholder', 'href']) { const s = attr(e, a); if (s && one(s)) return s; }
     let s = '';
     for (let p = e; p && p !== document.documentElement; p = p.parentElement) {
+      const top = p.parentNode instanceof ShadowRoot;
       if (p !== e && p.id && one('#' + CSS.escape(p.id))) return '#' + CSS.escape(p.id) + s;
-      const i = [...p.parentElement.children].filter(o => o.localName === p.localName).indexOf(p) + 1;
+      const i = [...p.parentNode.children].filter(o => o.localName === p.localName).indexOf(p) + 1;
       s = ` > ${p.localName}:nth-of-type(${i})` + s;
+      if (top) return name(p.parentNode.host) + ' ' + s.slice(3);
     }
     return s.slice(3); };
   // things without a proper role still give themselves away by the hand they show
   const hand = e => /^(pointer|grab|move)$/.test(getComputedStyle(e).cursor);
-  const all = [...document.querySelectorAll('*')].filter(e => e.matches(q) || (hand(e) && !(e.parentElement && hand(e.parentElement)) && !e.closest(q))).filter(e => { const r = e.getBoundingClientRect(), c = getComputedStyle(e);
+  const all = roots.flatMap(r => [...r.querySelectorAll('*')]).filter(e => e.matches(q) || (hand(e) && !(e.parentElement && hand(e.parentElement)) && !e.closest(q))).filter(e => { const r = e.getBoundingClientRect(), c = getComputedStyle(e);
     return r.width > 1 && r.height > 1 && c.visibility === 'visible' && e.type !== 'hidden'; });
   return {title: document.title, found: all.length, elements: all.slice(0, most).map(e => { const r = e.getBoundingClientRect();
     const text = (e.getAttribute('aria-label') || e.innerText || e.labels?.[0]?.innerText || e.placeholder || e.title || '').trim().replace(/\\s+/g, ' ').slice(0, 60);
@@ -682,7 +689,7 @@ def play(url, steps, style="normal", seed=None, viewport=(1280, 720), headless=F
                     raise ValueError(f"{sel} {r['error']}")
                 pos = carry_out({"selector": sel}, pos)
                 pos = carry_out({"selector": f"#cursorial-list [data-i='{r['i']}']"}, pos)
-                page.evaluate("() => document.getElementById('cursorial-list')?.remove()")
+                page.evaluate("() => { window.__cursorialList?.remove(); delete window.__cursorialList; }")
                 page.locator(sel).first.select_option(index=r["i"], timeout=3000)
                 log[-1]["selected"] = str(s["select"])
                 return pos
